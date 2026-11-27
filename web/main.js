@@ -208,9 +208,7 @@ async function claim() {
       if (await transactionIsVisible(provider, pending)) {
         setMintStatus("Transaction pending. Check again after confirmation in MetaMask."); return;
       }
-      if (!window.confirm("The transaction was not found by the current network provider. It may still be pending elsewhere. Check MetaMask activity before retrying. Retry the same card with the original transaction nonce?")) {
-        setMintStatus("Transaction not retried. Check its status when ready."); return;
-      }
+      setMintStatus("Transaction not found. Preparing the same card for another wallet confirmation…");
     }
     let metadataUri = win.metadataUri;
     if (!metadataUri || (!previous && !metadataUri.startsWith("data:application/json;base64,"))) {
