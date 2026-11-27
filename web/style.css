@@ -35,9 +35,6 @@ button.minor { background:transparent; color:var(--ink); }
 button.minor:hover:enabled { background:var(--selected); }
 button.minor:disabled { color:#716579; }
 .status { font-size:.9rem; margin-top:.75rem; color:var(--dim); overflow-wrap:anywhere; }
-#deck-status.confirming::before { content:""; display:inline-block; width:.85em; height:.85em; margin-right:.5em; vertical-align:-.05em; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:transaction-spin .8s linear infinite; }
-@keyframes transaction-spin { to { transform:rotate(360deg); } }
-@media(prefers-reduced-motion:reduce) { #deck-status.confirming::before { animation:none; border-right-color:currentColor; } }
 .plate { display:grid; grid-template-rows:auto 1fr auto; background:#efe3fb; border:1px solid var(--ink); border-radius:2px; padding:.9rem 1.25rem; }
 .plate-header, figcaption { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
 .plate-header { font:.72rem/1.4 ui-monospace,monospace; letter-spacing:.08em; border-bottom:1px solid #b99bce; padding-bottom:.6rem; }
@@ -97,6 +94,14 @@ footer { padding:1rem 0 2rem; border-top:1px solid var(--line); font-size:.82rem
 .button-link:hover { background:#5e0e91; }
 .mint-info { margin-top:.8rem; }
 
+#transaction-dialog { width:min(100% - 2rem, 36rem); max-height:calc(100dvh - 2rem); border:0; border-radius:16px; padding:0; color:var(--ink); background:var(--paper); box-shadow:0 24px 70px rgba(32,12,46,.35); }
+#transaction-dialog::backdrop { background:rgba(25,10,36,.74); }
+.transaction-dialog-body { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:20rem; padding:2.5rem; text-align:center; }
+.transaction-spinner { width:4.5rem; height:4.5rem; margin-bottom:1.5rem; border:6px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:transaction-spin .8s linear infinite; }
+#transaction-dialog h2 { margin-bottom:.75rem; }
+#transaction-dialog p { color:var(--dim); }
+@keyframes transaction-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .transaction-spinner { animation:none; } }
 #spin-dialog { width:min(100% - 2rem, 27rem); border:0; border-radius:16px; padding:0; color:var(--ink); background:var(--paper); box-shadow:0 24px 70px rgba(32,12,46,.35); }
 #spin-dialog::backdrop { background:rgba(25,10,36,.74); }
 .spin-dialog-body { display:flex; flex-direction:column; align-items:center; gap:.75rem; padding:1.25rem 2rem 2rem; text-align:center; }

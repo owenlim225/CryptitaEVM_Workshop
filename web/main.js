@@ -1,7 +1,7 @@
 import { BrowserProvider, Contract, ContractFactory, getAddress, getCreateAddress, hexlify, parseEther, randomBytes, toQuantity } from "ethers";
 import artifact from "../artifacts/Gacha.json";
 import { readDeck, cardMetadata, cardMetadataUri, drawCard } from "./cards.js";
-import { BASE_SEPOLIA, getMetaMask, switchNetwork, walletError } from "./wallet.js";
+import { BASE_SEPOLIA, getMetaMask, switchNetwork, transactionIsVisible, walletError } from "./wallet.js";
 import { initRoulette, resetRoulette, revealRarity } from "./roulette.js";
 import { needsReveal } from "./spin-state.js";
 import { showResultCard } from "./components/result-card.jsx";
@@ -10,7 +10,7 @@ const STORE = "cryptita.player-win.v3.84532";
 const minterKey = account => "cryptita.player-minter.v3.84532." + account;
 const SPIN_PRICE = parseEther("0.0001");
 const $ = id => document.getElementById(id);
-let deck = [], win, busy = false, minting = false, connectedWallet, connectedAccount, observedWallet;
+let deck = [], win, busy = false, connectedWallet, connectedAccount, observedWallet;
 
 function save(next) {
   try { localStorage.setItem(STORE, JSON.stringify(next)); }
@@ -22,17 +22,24 @@ function restoreWin() {
   return current ? JSON.parse(current) : undefined;
 }
 function showSpinPrompt() {
-  if (!needsReveal(win) || $("spin-dialog").open) return;
+  if (!connectedAccount || !needsReveal(win) || $("spin-dialog").open) return;
   $("spin-dialog").showModal();
   $("spin-confirmed").focus();
+}
+function readyStatus() {
+  return connectedAccount ? "A confirmed card is ready. Click Spin to reveal it." : "A confirmed card is ready. Connect MetaMask to spin.";
+}
+function setMintStatus(message) {
+  $("deck-status").textContent = message;
+  $("transaction-dialog-status").textContent = message;
 }
 function render() {
   $("spin-action").hidden = !deck.length && !needsReveal(win) && (!win || win.receipt);
   $("spin-price").hidden = !!win?.pending || needsReveal(win);
-  $("spin").disabled = busy || (!connectedAccount && !needsReveal(win));
+  $("spin").disabled = busy || !connectedAccount;
   $("spin").textContent = needsReveal(win) ? "Spin" : win?.pending ? "Check transaction status" : win && !win.receipt ? "Retry payment" : win ? "Pay for next spin" : "Pay to spin";
-  $("spin-confirmed").disabled = !needsReveal(win);
-  $("deck-status").classList.toggle("confirming", minting);
+  $("spin-confirmed").disabled = busy || !connectedAccount || !needsReveal(win);
+  if (!connectedAccount && $("spin-dialog").open) $("spin-dialog").close();
   $("connect-wallet").hidden = !!connectedAccount;
   $("connect-wallet").disabled = busy;
   $("wallet-address").hidden = !connectedAccount;
@@ -66,13 +73,14 @@ function render() {
 async function run(task, area = "deck-status") {
   if (busy) return;
   busy = true; render();
-  try { await task(); }
+  try { return await task(); }
   catch (error) { $(area).textContent = walletError(error, "test ETH"); }
   finally { busy = false; render(); }
 }
 async function spin() {
   if (needsReveal(win)) {
     if ($("spin-dialog").open) $("spin-dialog").close();
+    await currentWallet();
     await revealRarity(win.card.rarity, win.card.name);
     save({...win, revealed:true});
     $("deck-status").textContent = "Spin complete. Your NFT is ready in your wallet.";
@@ -86,11 +94,11 @@ async function spin() {
     resetRoulette();
     render();
   }
-  minting = true;
-  $("deck-status").textContent = "Preparing wallet transaction…";
-  render();
+  setMintStatus("Preparing wallet transaction…");
+  $("transaction-dialog").showModal();
   try { await claim(); }
-  finally { minting = false; render(); }
+  finally { $("transaction-dialog").close(); }
+  return needsReveal(win);
 }
 async function connect() {
   const wallet = getMetaMask();
@@ -106,16 +114,19 @@ async function connect() {
       if (connectedWallet !== wallet) return;
       connectedAccount = accounts[0] ? getAddress(accounts[0]) : undefined;
       if (!connectedAccount) connectedWallet = undefined;
+      if (needsReveal(win)) $("deck-status").textContent = readyStatus();
       render();
     });
     observedWallet = wallet;
   }
+  if (needsReveal(win)) $("deck-status").textContent = readyStatus();
   render();
 }
 async function disconnect() {
   await connectedWallet.request({method:"wallet_revokePermissions", params:[{eth_accounts:{}}]});
   connectedWallet = undefined;
   connectedAccount = undefined;
+  if (needsReveal(win)) $("deck-status").textContent = readyStatus();
   render();
 }
 async function currentWallet() {
@@ -152,7 +163,6 @@ async function verifyMint(provider, pending) {
   $("deck-status").textContent = "Transaction complete. Click Spin to reveal your card.";
   $("plate-title").textContent = "Ready to spin";
   render();
-  showSpinPrompt();
   return true;
 }
 async function prepare(provider, account) {
@@ -195,10 +205,12 @@ async function claim() {
         save({...win, pending:null});
         throw Error("The previous transaction was replaced. Your card is ready to mint again.");
       }
-      if (await provider.getTransactionCount(account, "pending") > pending.nonce) {
-        $("deck-status").textContent = "Transaction pending. Check again after confirmation in MetaMask."; return;
+      if (await transactionIsVisible(provider, pending)) {
+        setMintStatus("Transaction pending. Check again after confirmation in MetaMask."); return;
       }
-      if (!window.confirm("No pending transaction is visible. Retry this same win using the original transaction nonce?")) return;
+      if (!window.confirm("The transaction was not found by the current network provider. It may still be pending elsewhere. Check MetaMask activity before retrying. Retry the same card with the original transaction nonce?")) {
+        setMintStatus("Transaction not retried. Check its status when ready."); return;
+      }
     }
     let metadataUri = win.metadataUri;
     if (!metadataUri || (!previous && !metadataUri.startsWith("data:application/json;base64,"))) {
@@ -209,7 +221,7 @@ async function claim() {
     const tx = pending.create ? await factory.getDeployTransaction(win.id, metadataUri)
       : {to:pending.address, data:factory.interface.encodeFunctionData("mint", [win.id, metadataUri])};
     save({...win, pending});
-    $("deck-status").textContent = pending.create ? "Confirm 0.0001 test ETH plus gas to create your collection and mint." : "Confirm 0.0001 test ETH plus gas to mint your card.";
+    setMintStatus(pending.create ? "Confirm 0.0001 test ETH plus gas to create your collection and mint." : "Confirm 0.0001 test ETH plus gas to mint your card.");
     let hash;
     try {
       hash = await wallet.request({method:"eth_sendTransaction", params:[{
@@ -221,7 +233,7 @@ async function claim() {
     }
     pending = {...pending, hash};
     save({...win, pending});
-    $("deck-status").textContent = "Submitted. Waiting for Base Sepolia confirmation…";
+    setMintStatus("Submitted. Waiting for Base Sepolia confirmation…");
     const receipt = await provider.waitForTransaction(hash, 1, 60000);
     if (!receipt || receipt.status !== 1) {
       if (receipt?.status === 0) save({...win, pending:null});
@@ -254,9 +266,10 @@ async function importNft() {
 }
 $("connect-wallet").onclick = () => run(connect);
 $("disconnect-wallet").onclick = () => run(disconnect);
-$("spin").onclick = () => run(spin);
+$("spin").onclick = async () => { if (await run(spin)) showSpinPrompt(); };
 $("spin-confirmed").onclick = () => run(spin);
 $("close-spin-dialog").onclick = () => $("spin-dialog").close();
+$("transaction-dialog").oncancel = event => event.preventDefault();
 $("import").onclick = () => run(importNft, "import-status");
 $("win-link").onclick = () => $("result-dialog").showModal();
 $("close-result").onclick = () => $("result-dialog").close();
@@ -272,9 +285,8 @@ try {
   if (needsReveal(win)) {
     resetRoulette();
     $("plate-title").textContent = "Ready to spin";
-    $("deck-status").textContent = "Transaction complete. Click Spin to reveal your card.";
+    $("deck-status").textContent = readyStatus();
   } else if (win?.receipt) revealRarity(win.card.rarity, win.card.name, false);
   else if (win) resetRoulette();
 } catch (error) { $("deck-status").textContent = error.message; }
 render();
-showSpinPrompt();

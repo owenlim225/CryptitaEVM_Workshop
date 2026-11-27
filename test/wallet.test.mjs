@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getMetaMask, switchNetwork } from "../web/wallet.js";
+import { getMetaMask, switchNetwork, transactionIsVisible } from "../web/wallet.js";
+
+test("a saved transaction remains pending when its hash is visible despite a stale pending nonce", async () => {
+  const provider = { async getTransactionCount() { return 7; }, async getTransaction(hash) { return hash === "0xabc" ? { hash } : null; } };
+  assert.equal(await transactionIsVisible(provider, {account:"0xaccount", nonce:7, hash:"0xabc"}), true);
+  assert.equal(await transactionIsVisible(provider, {account:"0xaccount", nonce:7, hash:"0xmissing"}), false);
+});
 
 test("MetaMask is selected when another extension also announces or owns window.ethereum", () => {
   const events = new EventTarget();

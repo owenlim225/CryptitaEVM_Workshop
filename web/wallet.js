@@ -6,6 +6,11 @@ export const BASE_SEPOLIA = {
   blockExplorerUrls: ["https://sepolia.basescan.org"]
 };
 
+export async function transactionIsVisible(provider, pending) {
+  if (pending.hash && await provider.getTransaction(pending.hash)) return true;
+  return await provider.getTransactionCount(pending.account, "pending") > pending.nonce;
+}
+
 export function walletError(error, gasToken) {
   const code = error.info?.error?.code ?? error.code;
   if (code === 4001 || code === "ACTION_REJECTED") return "You declined the wallet request. Try again when ready.";

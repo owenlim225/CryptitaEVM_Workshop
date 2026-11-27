@@ -27,7 +27,7 @@ export default function Page() {
         <div className="controls">
           <h1 id="title">MARSU<br/><i>Roulette</i></h1>
           <p>Create a deck, pay 0.0001 test ETH to mint a card, then spin to reveal it.</p>
-          <span id="spin-action" className="spin-action" hidden><button id="spin" type="button">Pay to spin</button><span id="spin-price">0.0001 test ETH + gas</span></span>
+          <span id="spin-action" className="spin-action" hidden><button id="spin" type="button" disabled>Pay to spin</button><span id="spin-price">0.0001 test ETH + gas</span></span>
           <a id="edit" className="button-link" href="/deploy">Create a collection</a>
           <p id="deck-status" role="status" className="status">Loading deck…</p>
         </div>
@@ -47,13 +47,20 @@ export default function Page() {
           <button id="win-link" type="button" className="minor" hidden>View winning card</button>
         </figure>
       </section>
+      <dialog id="transaction-dialog" aria-labelledby="transaction-dialog-title" aria-describedby="transaction-dialog-status">
+        <div className="transaction-dialog-body">
+          <span className="transaction-spinner" aria-hidden="true"/>
+          <h2 id="transaction-dialog-title">Confirming transaction</h2>
+          <p id="transaction-dialog-status" role="status">Preparing wallet transaction…</p>
+        </div>
+      </dialog>
       <dialog id="spin-dialog" aria-labelledby="spin-dialog-title" aria-describedby="spin-dialog-description">
         <div className="spin-dialog-body">
           <button id="close-spin-dialog" type="button" className="minor" aria-label="Close">Close</button>
           <span className="spin-success" aria-hidden="true">✓</span>
           <h2 id="spin-dialog-title">Transaction complete</h2>
           <p id="spin-dialog-description">Your NFT is minted. Spin to reveal your card.</p>
-          <button id="spin-confirmed" type="button">Spin</button>
+          <button id="spin-confirmed" type="button" disabled>Spin</button>
         </div>
       </dialog>
       <dialog id="result-dialog" aria-labelledby="result-heading">
